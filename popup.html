@@ -1,0 +1,193 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        width: 360px;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        font-size: 13px;
+        color: #111827;
+        background: #fff;
+      }
+
+      /* 탭 */
+      .tabs {
+        display: flex;
+        border-bottom: 2px solid #f3f4f6;
+        position: sticky;
+        top: 0;
+        background: #fff;
+        z-index: 10;
+      }
+      .tab {
+        flex: 1;
+        padding: 11px 0;
+        text-align: center;
+        cursor: pointer;
+        color: #9ca3af;
+        font-weight: 500;
+        border-bottom: 2px solid transparent;
+        margin-bottom: -2px;
+        transition: color 0.15s;
+      }
+      .tab:hover { color: #374151; }
+      .tab.active { color: #3b82f6; border-bottom-color: #3b82f6; }
+
+      /* 패널 */
+      .panel { display: none; padding: 14px; max-height: 480px; overflow-y: auto; }
+      .panel.active { display: block; }
+
+      /* 저장 탭 - 페이지 미리보기 */
+      .page-preview {
+        display: flex;
+        align-items: flex-start;
+        gap: 9px;
+        padding: 10px 12px;
+        background: #f8fafc;
+        border: 1px solid #e5e7eb;
+        border-radius: 8px;
+        margin-bottom: 12px;
+      }
+      #preview-favicon { width: 16px; height: 16px; flex-shrink: 0; margin-top: 2px; }
+      .preview-text { min-width: 0; }
+      .page-title { font-weight: 600; font-size: 13px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .page-url { font-size: 11px; color: #9ca3af; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+
+      /* 필드 */
+      .field { margin-bottom: 10px; }
+      .field label { display: block; font-size: 11px; font-weight: 600; color: #6b7280; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 5px; }
+      .field textarea, .field select {
+        width: 100%; padding: 8px 10px; border: 1px solid #e5e7eb; border-radius: 6px;
+        font-size: 13px; font-family: inherit; outline: none; background: #fff;
+      }
+      .field textarea { resize: vertical; }
+      .field textarea:focus, .field select:focus { border-color: #3b82f6; box-shadow: 0 0 0 2px #eff6ff; }
+
+      /* 버튼 */
+      .btn { padding: 7px 12px; border-radius: 6px; border: 1px solid transparent; cursor: pointer; font-size: 13px; font-family: inherit; line-height: 1; }
+      .btn-primary { background: #3b82f6; color: #fff; border-color: #3b82f6; font-weight: 600; }
+      .btn-primary:hover { background: #2563eb; }
+      .btn-full { width: 100%; padding: 10px; }
+      .btn-sm { padding: 4px 9px; font-size: 12px; border-color: #e5e7eb; background: #fff; color: #374151; }
+      .btn-sm:hover { background: #f9fafb; }
+      .btn-danger { border-color: #fca5a5 !important; color: #ef4444 !important; }
+      .btn-danger:hover { background: #fef2f2 !important; }
+
+      /* 북마크 아이템 */
+      .bookmark-item { padding: 10px 0; border-bottom: 1px solid #f3f4f6; }
+      .bookmark-item:last-child { border-bottom: none; }
+      .bm-title-row { display: flex; align-items: center; gap: 7px; margin-bottom: 4px; }
+      .bm-title-row img { width: 14px; height: 14px; flex-shrink: 0; }
+      .bm-title-row a { font-weight: 600; color: #111827; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .bm-title-row a:hover { color: #3b82f6; }
+      .bm-meta { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; flex-wrap: wrap; }
+      .folder-tag { background: #eff6ff; color: #3b82f6; padding: 1px 7px; border-radius: 10px; font-size: 11px; }
+      .bm-date { font-size: 11px; color: #9ca3af; }
+      .bm-memo { font-size: 12px; color: #4b5563; margin-bottom: 6px; line-height: 1.5; }
+      .bm-actions { display: flex; gap: 4px; }
+      .inline-ui { margin-top: 8px; }
+      .inline-ui textarea, .inline-ui select {
+        width: 100%; padding: 7px 9px; border: 1px solid #e5e7eb; border-radius: 6px;
+        font-size: 13px; font-family: inherit; outline: none; margin-bottom: 5px;
+      }
+      .inline-ui textarea:focus, .inline-ui select:focus { border-color: #3b82f6; }
+      .inline-btns { display: flex; gap: 4px; }
+
+      /* 검색 */
+      .search-wrap { position: relative; margin-bottom: 10px; }
+      .search-wrap input {
+        width: 100%; padding: 8px 10px 8px 32px; border: 1px solid #e5e7eb;
+        border-radius: 6px; font-size: 13px; font-family: inherit; outline: none;
+      }
+      .search-wrap input:focus { border-color: #3b82f6; box-shadow: 0 0 0 2px #eff6ff; }
+      .search-icon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: #9ca3af; pointer-events: none; }
+
+      /* 폴더 목록 */
+      .folder-row { display: flex; align-items: center; gap: 6px; padding: 9px 4px; border-bottom: 1px solid #f3f4f6; }
+      .folder-row:last-child { border-bottom: none; }
+      .folder-row-name { flex: 1; font-size: 13px; }
+      .folder-row-count { font-size: 12px; color: #9ca3af; }
+      .folder-row-btns { display: flex; gap: 4px; opacity: 0; transition: opacity 0.15s; }
+      .folder-row:hover .folder-row-btns { opacity: 1; }
+      .new-folder-row { display: flex; gap: 6px; margin-bottom: 14px; }
+      .new-folder-row input {
+        flex: 1; padding: 8px 10px; border: 1px solid #e5e7eb; border-radius: 6px;
+        font-size: 13px; font-family: inherit; outline: none;
+      }
+      .new-folder-row input:focus { border-color: #3b82f6; box-shadow: 0 0 0 2px #eff6ff; }
+
+      /* 검색 하이라이팅 */
+      mark { background: #fef08a; border-radius: 2px; padding: 0 1px; font-style: normal; }
+
+      /* 내보내기/가져오기 */
+      .data-row { display: flex; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid #f3f4f6; }
+      .data-row button { flex: 1; }
+
+      /* 빈 상태 */
+      .empty { text-align: center; color: #9ca3af; padding: 28px 0; font-size: 13px; }
+
+      /* 토스트 */
+      .toast {
+        position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+        background: #1f2937; color: #fff; padding: 7px 18px; border-radius: 20px;
+        font-size: 12px; opacity: 0; transition: opacity 0.2s; pointer-events: none; white-space: nowrap;
+      }
+      .toast.show { opacity: 1; }
+    </style>
+  </head>
+  <body>
+    <div class="tabs">
+      <div class="tab active" data-panel="save">저장</div>
+      <div class="tab" data-panel="list">목록</div>
+      <div class="tab" data-panel="folder">폴더</div>
+    </div>
+
+    <!-- 저장 탭 -->
+    <div id="save-panel" class="panel active">
+      <div class="page-preview">
+        <img id="preview-favicon" />
+        <div class="preview-text">
+          <div id="preview-title" class="page-title"></div>
+          <div id="preview-url" class="page-url"></div>
+        </div>
+      </div>
+      <div class="field">
+        <label>메모</label>
+        <textarea id="memo" placeholder="이 페이지를 저장하는 이유..." style="height:72px;"></textarea>
+      </div>
+      <div class="field">
+        <label>폴더</label>
+        <select id="folder-select"></select>
+      </div>
+      <button id="save-btn" class="btn btn-primary btn-full">저장하기</button>
+    </div>
+
+    <!-- 목록 탭 -->
+    <div id="list-panel" class="panel">
+      <div class="search-wrap">
+        <span class="search-icon">🔍</span>
+        <input id="search-input" placeholder="제목, URL, 메모로 검색" />
+      </div>
+      <div id="bookmark-list"></div>
+    </div>
+
+    <!-- 폴더 탭 -->
+    <div id="folder-panel" class="panel">
+      <div class="new-folder-row">
+        <input id="new-folder-name" placeholder="새 폴더 이름" />
+        <button id="create-folder-btn" class="btn btn-primary">만들기</button>
+      </div>
+      <div id="folder-list"></div>
+      <div class="data-row">
+        <button id="export-btn" class="btn btn-sm">내보내기</button>
+        <button id="import-btn" class="btn btn-sm">가져오기</button>
+        <input id="import-file" type="file" accept=".json" style="display:none;" />
+      </div>
+    </div>
+
+    <div id="toast" class="toast"></div>
+    <script src="popup.js"></script>
+  </body>
+</html>
