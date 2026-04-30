@@ -58,7 +58,7 @@ document.querySelectorAll('.tab').forEach((tab) => {
     $(panel + '-panel').classList.add('active');
     activePanel = panel;
     if (panel === 'save') initSavePanel();
-    if (panel === 'list') renderList();
+    if (panel === 'list') { populateFolderFilter(); renderList(); }
     if (panel === 'folder') renderFolders();
   });
 });
@@ -152,7 +152,15 @@ function renderList(query = '') {
     const list = $('bookmark-list');
     list.innerHTML = '';
 
-    let items = [...data.bookmarks].reverse();
+    let items = [...data.bookmarks];
+
+    // 폴더 필터
+    const folderFilter = $('folder-filter').value;
+    if (folderFilter !== 'all') {
+      items = items.filter((b) => b.folderId === Number(folderFilter));
+    }
+
+    // 검색 필터
     if (query) {
       const q = query.toLowerCase();
       items = items.filter(
@@ -162,6 +170,12 @@ function renderList(query = '') {
           b.memo.toLowerCase().includes(q)
       );
     }
+
+    // 정렬
+    const sort = $('sort-select').value;
+    if (sort === 'newest') items.reverse();
+    else if (sort === 'oldest') { /* id 오름차순이 기본 */ }
+    else if (sort === 'name') items.sort((a, b) => a.title.localeCompare(b.title));
 
     if (items.length === 0) {
       const empty = document.createElement('div');
@@ -179,9 +193,24 @@ function renderList(query = '') {
   });
 }
 
-$('search-input').addEventListener('input', () => {
-  renderList($('search-input').value.trim());
-});
+function populateFolderFilter() {
+  getData((data) => {
+    const sel = $('folder-filter');
+    const current = sel.value;
+    sel.innerHTML = '<option value="all">전체 폴더</option>';
+    data.folders.forEach((f) => {
+      const opt = document.createElement('option');
+      opt.value = f.id;
+      opt.textContent = f.name;
+      if (String(f.id) === current) opt.selected = true;
+      sel.appendChild(opt);
+    });
+  });
+}
+
+$('search-input').addEventListener('input', () => renderList($('search-input').value.trim()));
+$('folder-filter').addEventListener('change', () => renderList($('search-input').value.trim()));
+$('sort-select').addEventListener('change', () => renderList($('search-input').value.trim()));
 
 function createBookmarkEl(item, folder, onRefresh, query = '') {
   const div = document.createElement('div');
@@ -225,9 +254,13 @@ function createBookmarkEl(item, folder, onRefresh, query = '') {
 
   // 메모
   const memoDiv = document.createElement('div');
-  memoDiv.className = 'bm-memo';
-  memoDiv.appendChild(highlight(item.memo || '', query));
-  if (!item.memo) memoDiv.style.display = 'none';
+  if (item.memo) {
+    memoDiv.className = 'bm-memo';
+    memoDiv.appendChild(highlight(item.memo, query));
+  } else {
+    memoDiv.className = 'bm-memo-empty';
+    memoDiv.textContent = '메모 없음';
+  }
 
   // 인라인 UI 영역
   const editUI = document.createElement('div');
@@ -436,7 +469,7 @@ function createFolderRow(folder, count) {
     expanded = !expanded;
     chevron.style.transform = expanded ? 'rotate(90deg)' : '';
     if (expanded) {
-      renderFolderBookmarks(folder, bookmarkArea);
+      renderFolderBookmarks(folder, bookmarkArea, countSpan);
       bookmarkArea.style.display = 'block';
     } else {
       bookmarkArea.style.display = 'none';
@@ -449,10 +482,11 @@ function createFolderRow(folder, count) {
   return wrapper;
 }
 
-function renderFolderBookmarks(folder, container) {
+function renderFolderBookmarks(folder, container, countSpan) {
   getData((data) => {
     container.innerHTML = '';
     const items = data.bookmarks.filter((b) => b.folderId === folder.id).reverse();
+    if (countSpan) countSpan.textContent = `${items.length}개`;
 
     if (items.length === 0) {
       const empty = document.createElement('div');
@@ -463,7 +497,9 @@ function renderFolderBookmarks(folder, container) {
       return;
     }
 
-    const refresh = () => renderFolderBookmarks(folder, container);
+    const refresh = () => {
+      renderFolderBookmarks(folder, container, countSpan);
+    };
     items.forEach((item) => {
       const el = createBookmarkEl(item, null, refresh);
       container.appendChild(el);
@@ -616,6 +652,11 @@ $('import-file').addEventListener('change', () => {
     $('import-file').value = '';
   };
   reader.readAsText(file);
+});
+
+// Ctrl+Enter로 저장
+$('memo').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('save-btn').click();
 });
 
 // 시작

@@ -121,6 +121,17 @@
       /* 검색 하이라이팅 */
       mark { background: #fef08a; border-radius: 2px; padding: 0 1px; font-style: normal; }
 
+      /* 목록 컨트롤 */
+      .list-controls { display: flex; gap: 6px; margin-bottom: 10px; }
+      .list-controls select {
+        flex: 1; padding: 6px 8px; border: 1px solid #e5e7eb; border-radius: 6px;
+        font-size: 12px; font-family: inherit; outline: none; color: #374151; background: #fff;
+      }
+      .list-controls select:focus { border-color: #3b82f6; }
+
+      /* 메모 없음 힌트 */
+      .bm-memo-empty { font-size: 12px; color: #d1d5db; font-style: italic; margin-bottom: 6px; }
+
       /* 내보내기/가져오기 */
       .data-row { display: flex; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid #f3f4f6; }
       .data-row button { flex: 1; }
@@ -169,6 +180,16 @@
       <div class="search-wrap">
         <span class="search-icon">🔍</span>
         <input id="search-input" placeholder="제목, URL, 메모로 검색" />
+      </div>
+      <div class="list-controls">
+        <select id="folder-filter">
+          <option value="all">전체 폴더</option>
+        </select>
+        <select id="sort-select">
+          <option value="newest">최신순</option>
+          <option value="oldest">오래된순</option>
+          <option value="name">이름순</option>
+        </select>
       </div>
       <div id="bookmark-list"></div>
     </div>
