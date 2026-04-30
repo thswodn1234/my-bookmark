@@ -1,5 +1,33 @@
 let currentTab = null;
 let activePanel = 'save';
+let editingBookmarkId = null;
+
+const EMOJIS = ['📁','📂','📚','📖','📝','💡','🔖','⭐','🎯','💼','🔬','🎨','🎵','🏠','💻','📱','🌐','✅','❤️','🔥','🌿','🎬','📊','🔑'];
+
+function showEmojiPicker(anchorEl, currentEmoji, onSelect) {
+  document.querySelector('.emoji-picker')?.remove();
+  const picker = document.createElement('div');
+  picker.className = 'emoji-picker';
+  EMOJIS.forEach((emoji) => {
+    const btn = document.createElement('button');
+    btn.className = 'emoji-opt';
+    btn.textContent = emoji;
+    if (emoji === currentEmoji) btn.style.background = '#eff6ff';
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      onSelect(emoji);
+      picker.remove();
+    });
+    picker.appendChild(btn);
+  });
+  document.body.appendChild(picker);
+  const rect = anchorEl.getBoundingClientRect();
+  picker.style.top = rect.bottom + 4 + 'px';
+  picker.style.left = rect.left + 'px';
+  setTimeout(() => {
+    document.addEventListener('click', () => picker.remove(), { once: true });
+  }, 0);
+}
 
 function $(id) { return document.getElementById(id); }
 function saveData(data, cb) { chrome.storage.local.set(data, cb); }
@@ -84,21 +112,49 @@ function initSavePanel() {
     chrome.storage.local.get({ lastFolderId: null }, ({ lastFolderId }) => {
       getData((data) => {
         const select = $('folder-select');
+        const btn = $('save-btn');
+        const banner = $('saved-banner');
         select.innerHTML = '';
+        editingBookmarkId = null;
+
+        // 이미 저장된 페이지인지 확인
+        const existing = data.bookmarks.find((b) => b.url === currentTab.url);
+
         if (data.folders.length === 0) {
           const opt = document.createElement('option');
           opt.textContent = '폴더 탭에서 폴더를 먼저 만들어줘';
           opt.disabled = true;
           opt.selected = true;
           select.appendChild(opt);
+          btn.disabled = true;
+          banner.style.display = 'none';
         } else {
           data.folders.forEach((f) => {
             const opt = document.createElement('option');
             opt.value = f.id;
-            opt.textContent = f.name;
-            if (f.id === lastFolderId) opt.selected = true;
+            opt.textContent = (f.emoji || '📁') + ' ' + f.name;
             select.appendChild(opt);
           });
+          btn.disabled = false;
+
+          if (existing) {
+            // 수정 모드
+            editingBookmarkId = existing.id;
+            $('memo').value = existing.memo || '';
+            const folderOpt = select.querySelector(`option[value="${existing.folderId}"]`);
+            if (folderOpt) folderOpt.selected = true;
+            const folder = data.folders.find((f) => f.id === existing.folderId);
+            $('saved-folder-name').textContent = (folder?.emoji || '📁') + ' ' + (folder?.name || '');
+            banner.style.display = 'flex';
+            btn.textContent = '메모 수정하기';
+          } else {
+            // 새 저장 모드
+            $('memo').value = '';
+            const preferOpt = select.querySelector(`option[value="${lastFolderId}"]`);
+            if (preferOpt) preferOpt.selected = true;
+            banner.style.display = 'none';
+            btn.textContent = '저장하기';
+          }
         }
       });
     });
@@ -112,36 +168,38 @@ $('save-btn').addEventListener('click', () => {
     return;
   }
   const memo = $('memo').value;
+  const folderName = $('folder-select').selectedOptions[0]?.text ?? '';
 
   getData((data) => {
-    const dup = data.bookmarks.find((b) => b.url === currentTab.url);
-    if (dup) {
-      const f = data.folders.find((f) => f.id === dup.folderId);
-      if (!confirm(`"${f ? f.name : '알 수 없는 폴더'}" 폴더에 이미 저장된 페이지야. 그래도 저장할까?`)) return;
+    if (editingBookmarkId) {
+      // 수정 모드: 메모 + 폴더 업데이트
+      const bookmarks = data.bookmarks.map((b) =>
+        b.id === editingBookmarkId ? { ...b, memo, folderId } : b
+      );
+      saveData({ bookmarks }, () => {
+        showToast('메모를 수정했어!');
+        initSavePanel();
+      });
+    } else {
+      // 신규 저장
+      const item = {
+        id: Date.now(),
+        folderId,
+        url: currentTab.url,
+        title: currentTab.title,
+        memo,
+        savedAt: new Date().toLocaleString(),
+      };
+      chrome.storage.local.set({ lastFolderId: folderId });
+      data.bookmarks.push(item);
+      saveData({ bookmarks: data.bookmarks }, () => {
+        showToast(`${folderName}에 저장했어!`);
+        const btn = $('save-btn');
+        btn.textContent = '저장됨 ✓';
+        btn.disabled = true;
+        setTimeout(() => initSavePanel(), 1500);
+      });
     }
-
-    const item = {
-      id: Date.now(),
-      folderId,
-      url: currentTab.url,
-      title: currentTab.title,
-      memo,
-      savedAt: new Date().toLocaleString(),
-    };
-    const folderName = data.folders.find((f) => f.id === folderId)?.name ?? '';
-    chrome.storage.local.set({ lastFolderId: folderId });
-    data.bookmarks.push(item);
-    saveData({ bookmarks: data.bookmarks }, () => {
-      $('memo').value = '';
-      showToast(`📁 ${folderName}에 저장했어!`);
-      const btn = $('save-btn');
-      btn.textContent = '저장됨 ✓';
-      btn.disabled = true;
-      setTimeout(() => {
-        btn.textContent = '저장하기';
-        btn.disabled = false;
-      }, 2000);
-    });
   });
 });
 
@@ -240,12 +298,16 @@ function createBookmarkEl(item, folder, onRefresh, query = '') {
   const meta = document.createElement('div');
   meta.className = 'bm-meta';
 
+  const tag = document.createElement('span');
   if (folder) {
-    const tag = document.createElement('span');
     tag.className = 'folder-tag';
-    tag.textContent = folder.name;
-    meta.appendChild(tag);
+    tag.textContent = (folder.emoji || '📁') + ' ' + folder.name;
+  } else {
+    tag.className = 'folder-tag';
+    tag.style.cssText = 'background:#f3f4f6; color:#9ca3af;';
+    tag.textContent = '📦 미분류';
   }
+  meta.appendChild(tag);
 
   const date = document.createElement('span');
   date.className = 'bm-date';
@@ -431,9 +493,27 @@ function createFolderRow(folder, count) {
   row.className = 'folder-row';
   row.dataset.id = folder.id;
 
+  const emoji = folder.emoji || '📁';
+
+  const emojiBtn = document.createElement('button');
+  emojiBtn.className = 'btn btn-sm emoji-btn';
+  emojiBtn.textContent = emoji;
+  emojiBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    showEmojiPicker(emojiBtn, emojiBtn.textContent, (newEmoji) => {
+      emojiBtn.textContent = newEmoji;
+      getData((data) => {
+        const folders = data.folders.map((f) =>
+          f.id === folder.id ? { ...f, emoji: newEmoji } : f
+        );
+        saveData({ folders });
+      });
+    });
+  });
+
   const nameSpan = document.createElement('span');
   nameSpan.className = 'folder-row-name';
-  nameSpan.textContent = `📁 ${folder.name}`;
+  nameSpan.textContent = folder.name;
 
   const countSpan = document.createElement('span');
   countSpan.className = 'folder-row-count';
@@ -445,15 +525,20 @@ function createFolderRow(folder, count) {
 
   const btns = document.createElement('div');
   btns.className = 'folder-row-btns';
+  btns.appendChild(makeBtn('모두 열기', 'btn-sm', (e) => {
+    e.stopPropagation();
+    openAllBookmarks(folder.id, folder.name);
+  }));
   btns.appendChild(makeBtn('수정', 'btn-sm', (e) => {
     e.stopPropagation();
-    startRename(folder, row, nameSpan, countSpan, btns, chevron);
+    startRename(folder, row, nameSpan, countSpan, btns, chevron, emojiBtn);
   }));
   btns.appendChild(makeBtn('삭제', 'btn-sm btn-danger', (e) => {
     e.stopPropagation();
     deleteFolder(folder.id, count);
   }));
 
+  row.appendChild(emojiBtn);
   row.appendChild(nameSpan);
   row.appendChild(countSpan);
   row.appendChild(btns);
@@ -507,7 +592,7 @@ function renderFolderBookmarks(folder, container, countSpan) {
   });
 }
 
-function startRename(folder, row, nameSpan, countSpan, btns, chevron) {
+function startRename(folder, row, nameSpan, countSpan, btns, chevron, emojiBtn) {
   if (row.querySelector('.rename-input')) return;
 
   const input = document.createElement('input');
@@ -520,6 +605,7 @@ function startRename(folder, row, nameSpan, countSpan, btns, chevron) {
     countSpan.style.display = '';
     btns.style.display = '';
     if (chevron) chevron.style.display = '';
+    if (emojiBtn) emojiBtn.style.pointerEvents = '';
     saveBtn.remove();
     cancelBtn.remove();
   };
@@ -549,9 +635,20 @@ function startRename(folder, row, nameSpan, countSpan, btns, chevron) {
   countSpan.style.display = 'none';
   btns.style.display = 'none';
   if (chevron) chevron.style.display = 'none';
+  if (emojiBtn) emojiBtn.style.pointerEvents = 'none';
   row.appendChild(saveBtn);
   row.appendChild(cancelBtn);
   input.focus();
+}
+
+function openAllBookmarks(folderId, folderName) {
+  getData((data) => {
+    const items = data.bookmarks.filter((b) => b.folderId === folderId);
+    if (items.length === 0) { showToast('저장된 북마크가 없어.'); return; }
+    if (items.length > 5 && !confirm(`${items.length}개 탭을 한번에 열까?`)) return;
+    items.forEach((item) => chrome.tabs.create({ url: safeUrl(item.url), active: false }));
+    showToast(`${items.length}개 탭을 열었어!`);
+  });
 }
 
 function deleteFolder(id, count) {
@@ -570,6 +667,12 @@ function deleteFolder(id, count) {
   });
 }
 
+$('new-folder-emoji').addEventListener('click', (e) => {
+  e.stopPropagation();
+  const btn = $('new-folder-emoji');
+  showEmojiPicker(btn, btn.textContent, (emoji) => { btn.textContent = emoji; });
+});
+
 $('create-folder-btn').addEventListener('click', createFolder);
 $('new-folder-name').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') createFolder();
@@ -578,12 +681,35 @@ $('new-folder-name').addEventListener('keydown', (e) => {
 function createFolder() {
   const name = $('new-folder-name').value.trim();
   if (!name) { showToast('폴더 이름을 입력해줘!'); return; }
+  const emoji = $('new-folder-emoji').textContent;
   getData((data) => {
-    data.folders.push({ id: Date.now(), name });
+    data.folders.push({ id: Date.now(), name, emoji });
     saveData({ folders: data.folders }, () => {
       $('new-folder-name').value = '';
+      $('new-folder-emoji').textContent = '📁';
       showToast('폴더를 만들었어!');
       renderFolders();
+      if (activePanel === 'save') initSavePanel();
+    });
+  });
+}
+
+// ── 데이터 무결성 ──────────────────────────────────────
+
+function checkDataIntegrity() {
+  getData((data) => {
+    const folderIds = new Set(data.folders.map((f) => f.id));
+    const orphaned = data.bookmarks.filter((b) => !folderIds.has(b.folderId));
+    if (orphaned.length === 0) return;
+
+    const miscFolder = { id: Date.now(), name: '미분류', emoji: '📦' };
+    const folders = [...data.folders, miscFolder];
+    const bookmarks = data.bookmarks.map((b) =>
+      !folderIds.has(b.folderId) ? { ...b, folderId: miscFolder.id } : b
+    );
+    saveData({ folders, bookmarks }, () => {
+      showToast(`📦 고아 북마크 ${orphaned.length}개를 미분류 폴더로 옮겼어.`);
+      if (activePanel === 'folder') renderFolders();
       if (activePanel === 'save') initSavePanel();
     });
   });
@@ -635,6 +761,7 @@ $('import-file').addEventListener('change', () => {
             bookmarks: [...data.bookmarks, ...newBookmarks],
           }, () => {
             showToast(`폴더 ${newFolders.length}개, 북마크 ${newBookmarks.length}개 추가했어!`);
+            checkDataIntegrity();
             renderFolders();
             initSavePanel();
           });
@@ -642,6 +769,7 @@ $('import-file').addEventListener('change', () => {
       } else {
         saveData(imported, () => {
           showToast('가져오기 완료!');
+          checkDataIntegrity();
           renderFolders();
           initSavePanel();
         });
@@ -660,4 +788,5 @@ $('memo').addEventListener('keydown', (e) => {
 });
 
 // 시작
+checkDataIntegrity();
 initSavePanel();
